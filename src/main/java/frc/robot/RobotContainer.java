@@ -57,6 +57,7 @@ import edu.wpi.first.wpilibj2.command.SequentialCommandGroup;
 import edu.wpi.first.wpilibj2.command.SubsystemBase;
 import edu.wpi.first.wpilibj2.command.WaitCommand;
 import edu.wpi.first.wpilibj2.command.WaitUntilCommand;
+import edu.wpi.first.wpilibj2.command.Command.InterruptionBehavior;
 import edu.wpi.first.wpilibj2.command.button.CommandXboxController;
 import edu.wpi.first.wpilibj2.command.button.Trigger;
 import frc.robot.commands.AISetHeading;
@@ -111,7 +112,6 @@ public class RobotContainer extends SubsystemBase {
   private final SendableChooser<Command> autoChooser;
 
   /* Drive control */
-  private Supplier<SwerveRequest> driveController = this::driveCommand;
   public double desiredHeadingDeg = 0.0;
   private double visionBasedX = 0.0;
   private double visionBasedY = 0.0;
@@ -325,27 +325,26 @@ public class RobotContainer extends SubsystemBase {
         Rotation2d.fromDegrees(isBlue ? 0.0 : 180.0)));
   }
 
-  private Command steer() {
-    drivetrain.getCurrentCommand().cancel();
+  private Command steerAndDrive() {
     double stickX = MathUtil.applyDeadband(-driverController.getLeftY(), joystickDeadband);
     double stickY = MathUtil.applyDeadband(-driverController.getLeftX(), joystickDeadband);
 
     double stickRotation = MathUtil.applyDeadband(-driverController.getRightX(), joystickDeadband);
 
-    /* Rotational veloity based on right stick */
+    /* Rotational velocity based on right stick */
     FieldCentric request = drive
         .withVelocityX(stickX * MaxSpeed)
         .withVelocityY(stickY * MaxSpeed)
         .withRotationalRate(stickRotation * MaxAngularRate);
 
-    return drivetrain.applyRequest(() -> request);
+    return drivetrain.applyRequest(() -> request).withInterruptBehavior(InterruptionBehavior.kCancelIncoming); /* priority over other commands */
   }
 
-  private SwerveRequest driveCommand() {
+  private Command turnToDegree(double degrees, boolean isColorRelative) {
     FieldCentricFacingAngle request = fieldCentricFacingAngle 
-      .withTargetDirection(Rotation2d.fromDegrees(desiredHeadingDeg));
+      .withTargetDirection(Rotation2d.fromDegrees(isColorRelative & !isBlue ? degrees + 180.0 : degrees));
 
-    return request;
+    return drivetrain.applyRequest(() -> request);
   }
 
   /**
@@ -367,7 +366,8 @@ public class RobotContainer extends SubsystemBase {
   private void configureDriverBindings() {
     /* Set drivetrain control command */
     drivetrain.setDefaultCommand(
-        drivetrain.applyRequest(driveController));
+      drivetrain.applyRequest(() -> new SwerveRequest.Idle()) 
+    );
 
     Command rumbleBriefly = new SequentialCommandGroup(
         new InstantCommand(
@@ -383,24 +383,24 @@ public class RobotContainer extends SubsystemBase {
     /* Cardinals */ 
     driverController
         .a()
-        .onTrue(new InstantCommand(() -> this.desiredHeadingDeg = isBlue ? 180.0 : 0.0));
+        .whileTrue(turnToDegree(180.0, true)); /* while true so command cancels */
 
     driverController
         .b()
-        .onTrue(new InstantCommand(() -> this.desiredHeadingDeg = isBlue ? 270.0 : 90.0));
+        .whileTrue(turnToDegree(270.0, true));
 
     driverController
         .x()
-        .onTrue(new InstantCommand(() -> this.desiredHeadingDeg = isBlue ? 90.0 : 270.0));
+        .whileTrue(turnToDegree(90.0, true));
 
     driverController
         .y()
-        .onTrue(new InstantCommand(() -> this.desiredHeadingDeg = isBlue ? 0.0 : 180.0));
+        .whileTrue(turnToDegree(0.0, true));
 
     driverController
         .axisMagnitudeGreaterThan(0, joystickDeadband)
         .or(driverController.axisMagnitudeGreaterThan(1, joystickDeadband))
-        .whileTrue(steer());
+        .whileTrue(steerAndDrive());
 
     driverController.start().onTrue(new InstantCommand(() -> zeroRobot()));
 
