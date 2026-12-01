@@ -8,6 +8,7 @@ import static edu.wpi.first.units.Units.MetersPerSecond;
 import static edu.wpi.first.units.Units.RadiansPerSecond;
 import static edu.wpi.first.units.Units.RotationsPerSecond;
 
+import java.io.IOException;
 import java.util.function.BiConsumer;
 import java.util.function.BooleanSupplier;
 import java.util.function.DoubleConsumer;
@@ -17,6 +18,7 @@ import java.util.function.Supplier;
 import org.photonvision.PhotonCamera;
 import org.photonvision.PhotonPoseEstimator;
 import org.photonvision.PhotonUtils;
+import org.photonvision.targeting.PhotonPipelineResult;
 
 import com.ctre.phoenix6.swerve.SwerveModule.DriveRequestType;
 import com.ctre.phoenix6.swerve.SwerveRequest;
@@ -150,6 +152,8 @@ public class RobotContainer extends SubsystemBase {
   public final CommandSwerveDrivetrain drivetrain = TunerConstants.createDrivetrain();
 
   /* Vision variables */
+  private final AprilTagFieldLayout fieldLayout;
+
   private double visionOffsetX = 0.0;
   private double visionOffsetY = 0.0;
 
@@ -227,6 +231,15 @@ public class RobotContainer extends SubsystemBase {
       }
 
     }, turret, shooter);
+
+    
+    try {
+      fieldLayout = new AprilTagFieldLayout(
+        Filesystem.getDeployDirectory().toPath().resolve("2026-rebuilt-welded.json"));
+    } catch (IOException e) {
+      System.err.println("AprilTagField could not load");
+    }
+
 
     /* Named commands must be registered immediately */
     NamedCommands.registerCommand("DEPLOY INTAKE",
@@ -323,6 +336,19 @@ public class RobotContainer extends SubsystemBase {
         drivetrain.getState().Pose.getX(),
         drivetrain.getState().Pose.getY(),
         Rotation2d.fromDegrees(isBlue ? 0.0 : 180.0)));
+  }
+
+  private Command resetOdometry() {
+      PhotonPipelineResult result = camera.getLatestResult();
+      if (result.hasTargets()) {
+                Pose3d robotPose = PhotonUtils.estimateFieldToRobotAprilTag(
+            result.getBestTarget().getBestCameraToTarget(),
+            fieldLayout.getTagPose(result.getBestTarget().getFiducialId()).get(),
+            new Transform3d(0.5, 0.0, 0.5, new Rotation3d(0, Math.toRadians(20), 0)));
+        Pose2d rp = robotPose.toPose2d();
+        drivetrain.resetPose(rp);
+        desiredHeadingDeg = rp.getRotation().getDegrees();
+    }
   }
 
   private Command steerAndDrive() {
