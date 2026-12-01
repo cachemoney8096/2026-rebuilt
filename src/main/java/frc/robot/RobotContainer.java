@@ -351,7 +351,7 @@ public class RobotContainer extends SubsystemBase {
   //   }
   // }
 
-  private Command steerAndDrive() {
+  private SwerveRequest steerAndDrive() {
     // System.out.println("vroom");
     double stickX = MathUtil.applyDeadband(-driverController.getLeftY(), joystickDeadband);
     double stickY = MathUtil.applyDeadband(-driverController.getLeftX(), joystickDeadband);
@@ -364,14 +364,14 @@ public class RobotContainer extends SubsystemBase {
         .withVelocityY(stickY * MaxSpeed)
         .withRotationalRate(stickRotation * MaxAngularRate);
 
-    return drivetrain.applyRequest(() -> request).withInterruptBehavior(InterruptionBehavior.kCancelIncoming); /* priority over other commands */
+    return request; /* priority over other commands */
   }
 
-  private Command turnToDegree(double degrees, boolean isColorRelative) {
+  private SwerveRequest turnToDegree(double degrees, boolean isColorRelative) {
     FieldCentricFacingAngle request = fieldCentricFacingAngle 
       .withTargetDirection(Rotation2d.fromDegrees(isColorRelative & !isBlue ? degrees + 180.0 : degrees));
 
-    return drivetrain.applyRequest(() -> request);
+    return request;
   }
 
   /**
@@ -412,26 +412,26 @@ public class RobotContainer extends SubsystemBase {
     /* Cardinals */ 
     driverController
         .a()
-        .onTrue(turnToDegree(180.0, true)); 
+        .onTrue(drivetrain.applyRequest(() -> turnToDegree(180.0, true))); 
 
     driverController
         .b()
-        .onTrue(turnToDegree(270.0, true));
+        .onTrue(drivetrain.applyRequest(() -> turnToDegree(270.0, true)));
 
     driverController
         .x()
-        .onTrue(turnToDegree(90.0, true));
+        .onTrue(drivetrain.applyRequest(() -> turnToDegree(90.0, true)));
 
     driverController
         .y()
-        .onTrue(turnToDegree(0.0, true));
+        .onTrue(drivetrain.applyRequest(() -> turnToDegree(0.0, true)));
 
     driverController
         .axisMagnitudeGreaterThan(0, joystickDeadband)
         .or(driverController.axisMagnitudeGreaterThan(1, joystickDeadband))
         .or(driverController.axisMagnitudeGreaterThan(4, joystickDeadband))
         .or(driverController.axisMagnitudeGreaterThan(5, joystickDeadband))
-        .whileTrue(steerAndDrive());
+        .whileTrue(drivetrain.applyRequest(this::steerAndDrive).withInterruptBehavior(InterruptionBehavior.kCancelIncoming));
 
     driverController.start().onTrue(new InstantCommand(() -> zeroRobot()));
 
