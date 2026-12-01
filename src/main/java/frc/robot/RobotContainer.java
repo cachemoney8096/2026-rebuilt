@@ -304,7 +304,7 @@ public class RobotContainer extends SubsystemBase {
     SmartDashboard.putData("Auto Chooser", autoChooser);
 
     /* Field centric heading controller */
-    fieldCentricFacingAngle.HeadingController.setPID(6.0, 0.0001, 0.02);
+    fieldCentricFacingAngle.HeadingController.setPID(6.0, 0, 0.2);
 
     isBlue = DriverStation.getAlliance().orElse(Alliance.Blue) == Alliance.Blue;
 
