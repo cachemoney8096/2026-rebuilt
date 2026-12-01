@@ -152,7 +152,7 @@ public class RobotContainer extends SubsystemBase {
   public final CommandSwerveDrivetrain drivetrain = TunerConstants.createDrivetrain();
 
   /* Vision variables */
-  private final AprilTagFieldLayout fieldLayout;
+  // private final AprilTagFieldLayout fieldLayout;
 
   private double visionOffsetX = 0.0;
   private double visionOffsetY = 0.0;
@@ -233,12 +233,12 @@ public class RobotContainer extends SubsystemBase {
     }, turret, shooter);
 
     
-    try {
-      fieldLayout = new AprilTagFieldLayout(
-        Filesystem.getDeployDirectory().toPath().resolve("2026-rebuilt-welded.json"));
-    } catch (IOException e) {
-      System.err.println("AprilTagField could not load");
-    }
+    // try {
+    //   fieldLayout = new AprilTagFieldLayout(
+    //     Filesystem.getDeployDirectory().toPath().resolve("2026-rebuilt-welded.json"));
+    // } catch (IOException e) {
+    //   System.err.println("AprilTagField could not load");
+    // }
 
 
     /* Named commands must be registered immediately */
@@ -338,20 +338,21 @@ public class RobotContainer extends SubsystemBase {
         Rotation2d.fromDegrees(isBlue ? 0.0 : 180.0)));
   }
 
-  private Command resetOdometry() {
-      PhotonPipelineResult result = camera.getLatestResult();
-      if (result.hasTargets()) {
-                Pose3d robotPose = PhotonUtils.estimateFieldToRobotAprilTag(
-            result.getBestTarget().getBestCameraToTarget(),
-            fieldLayout.getTagPose(result.getBestTarget().getFiducialId()).get(),
-            new Transform3d(0.5, 0.0, 0.5, new Rotation3d(0, Math.toRadians(20), 0)));
-        Pose2d rp = robotPose.toPose2d();
-        drivetrain.resetPose(rp);
-        desiredHeadingDeg = rp.getRotation().getDegrees();
-    }
-  }
+  // private Command resetOdometry() {
+  //     PhotonPipelineResult result = camera.getLatestResult();
+  //     if (result.hasTargets()) {
+  //               Pose3d robotPose = PhotonUtils.estimateFieldToRobotAprilTag(
+  //           result.getBestTarget().getBestCameraToTarget(),
+  //           fieldLayout.getTagPose(result.getBestTarget().getFiducialId()).get(),
+  //           new Transform3d(0.5, 0.0, 0.5, new Rotation3d(0, Math.toRadians(20), 0)));
+  //       Pose2d rp = robotPose.toPose2d();
+  //       drivetrain.resetPose(rp);
+  //       desiredHeadingDeg = rp.getRotation().getDegrees();
+  //   }
+  // }
 
-  private Command steerAndDrive() {
+  private SwerveRequest steerAndDrive() {
+    // System.out.println("vroom");
     double stickX = MathUtil.applyDeadband(-driverController.getLeftY(), joystickDeadband);
     double stickY = MathUtil.applyDeadband(-driverController.getLeftX(), joystickDeadband);
 
@@ -363,14 +364,14 @@ public class RobotContainer extends SubsystemBase {
         .withVelocityY(stickY * MaxSpeed)
         .withRotationalRate(stickRotation * MaxAngularRate);
 
-    return drivetrain.applyRequest(() -> request).withInterruptBehavior(InterruptionBehavior.kCancelIncoming); /* priority over other commands */
+    return request; /* priority over other commands */
   }
 
-  private Command turnToDegree(double degrees, boolean isColorRelative) {
+  private SwerveRequest turnToDegree(double degrees, boolean isColorRelative) {
     FieldCentricFacingAngle request = fieldCentricFacingAngle 
       .withTargetDirection(Rotation2d.fromDegrees(isColorRelative & !isBlue ? degrees + 180.0 : degrees));
 
-    return drivetrain.applyRequest(() -> request);
+    return request;
   }
 
   /**
@@ -395,6 +396,8 @@ public class RobotContainer extends SubsystemBase {
       drivetrain.applyRequest(() -> new SwerveRequest.Idle()) 
     );
 
+    // drivetrain.setDefaultCommand(drivetrain.applyRequest(this::steerAndDrive));
+
     Command rumbleBriefly = new SequentialCommandGroup(
         new InstantCommand(
             () -> {
@@ -409,24 +412,26 @@ public class RobotContainer extends SubsystemBase {
     /* Cardinals */ 
     driverController
         .a()
-        .whileTrue(turnToDegree(180.0, true)); /* while true so command cancels */
+        .whileTrue(drivetrain.applyRequest(() -> turnToDegree(180.0, true))); /* while true so command cancels */
 
     driverController
         .b()
-        .whileTrue(turnToDegree(270.0, true));
+        .whileTrue(drivetrain.applyRequest(() -> turnToDegree(270.0, true)));
 
     driverController
         .x()
-        .whileTrue(turnToDegree(90.0, true));
+        .whileTrue(drivetrain.applyRequest(() -> turnToDegree(90.0, true)));
 
     driverController
         .y()
-        .whileTrue(turnToDegree(0.0, true));
+        .whileTrue(drivetrain.applyRequest(() -> turnToDegree(0.0, true)));
 
     driverController
         .axisMagnitudeGreaterThan(0, joystickDeadband)
         .or(driverController.axisMagnitudeGreaterThan(1, joystickDeadband))
-        .whileTrue(steerAndDrive());
+        .or(driverController.axisMagnitudeGreaterThan(4, joystickDeadband))
+        .or(driverController.axisMagnitudeGreaterThan(5, joystickDeadband))
+        .whileTrue(drivetrain.applyRequest(this::steerAndDrive));
 
     driverController.start().onTrue(new InstantCommand(() -> zeroRobot()));
 
